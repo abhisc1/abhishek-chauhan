@@ -1,0 +1,584 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile containing PII, strictly restricted to the owner and admins.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "TeamRole": {
+      "title": "TeamRole",
+      "description": "RBAC role assignment for mill staff, managed strictly by admins.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["admin", "approver", "operator", "accountant"] },
+        "active": { "type": "boolean" },
+        "assignedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "active", "assignedBy", "createdAt", "updatedAt"]
+    },
+    "MillUnit": {
+      "title": "MillUnit",
+      "description": "Manufacturing unit / division operating under Neelam Textile.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 2, "maxLength": 20 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "location": { "type": "string", "maxLength": 120 },
+        "gstin": { "type": "string", "maxLength": 20 },
+        "managerName": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Party": {
+      "title": "Party",
+      "description": "Textile mill client party with opening raw material stock, credit terms, and recency timestamp.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "gstin": { "type": "string", "maxLength": 20 },
+        "city": { "type": "string", "maxLength": 80 },
+        "openingStockPolyKg": { "type": "number" },
+        "openingStockCottonKg": { "type": "number" },
+        "creditDays": { "type": "number" },
+        "lastActivityMs": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vetoHidden": { "type": "boolean" },
+        "vetoHiddenAt": { "type": "string", "maxLength": 16 },
+        "vetoReason": { "type": "string", "maxLength": 240 },
+        "deliveryCompletedDate": { "type": "string", "maxLength": 16 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "phone", "openingStockPolyKg", "openingStockCottonKg", "creditDays", "lastActivityMs", "createdBy", "createdAt", "updatedAt"]
+    },
+    "BilledByParty": {
+      "title": "BilledByParty",
+      "description": "Billing issuer / firm name selectable under Billed by Party Name in Billing & Veto Billing (Neelam Textile is default).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "gstin": { "type": "string", "maxLength": 20 },
+        "isDefault": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "createdBy", "createdAt", "updatedAt"]
+    },
+    "YarnEntry": {
+      "title": "YarnEntry",
+      "description": "Party inward (receive/return) or outward (combined twisted dispatch) yarn entry requiring single-approver sign-off.",
+      "type": "object",
+      "properties": {
+        "unitId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entryType": { "type": "string", "enum": ["receive", "return", "dispatch"] },
+        "partyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partyName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "entryDate": { "type": "string", "maxLength": 16, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "challanNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "lotNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "barcode": { "type": "string", "minLength": 0, "maxLength": 64 },
+        "materialType": { "type": "string", "enum": ["polyester", "cotton", "combined"] },
+        "polyesterType": { "type": "string", "enum": ["filament", "mono"] },
+        "combinedComposition": { "type": "string", "enum": ["poly_cotton", "poly_poly", "cotton_cotton"] },
+        "productName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "polyDenier": { "type": "number" },
+        "polyPlies": { "type": "number" },
+        "polyDenier2": { "type": "number" },
+        "polyPlies2": { "type": "number" },
+        "polyWeight2Kg": { "type": "number" },
+        "cottonCount": { "type": "number" },
+        "cottonPlies": { "type": "number" },
+        "cottonCount2": { "type": "number" },
+        "cottonPlies2": { "type": "number" },
+        "cottonWeight2Kg": { "type": "number" },
+        "twistContractionPct": { "type": "number" },
+        "netWeightKg": { "type": "number" },
+        "polyWeightKg": { "type": "number" },
+        "cottonWeightKg": { "type": "number" },
+        "bagsCount": { "type": "number" },
+        "packageUnit": { "type": "string", "enum": ["cartons", "bags"] },
+        "ratePerKg": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "rejectionReason": { "type": "string", "maxLength": 240 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "isDuplicate": { "type": "boolean" },
+        "duplicateOfId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "duplicateRemark": { "type": "string", "maxLength": 320 },
+        "duplicateConfirmed": { "type": "boolean" },
+        "isVetoEntry": { "type": "boolean" },
+        "vetoReason": { "type": "string", "maxLength": 240 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "approvedBy": { "type": "string", "maxLength": 128 },
+        "approvedByName": { "type": "string", "maxLength": 100 },
+        "deleteApprovalStatus": { "type": "string", "enum": ["none", "pending", "rejected"] },
+        "deleteRequestedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deleteRequestedByName": { "type": "string", "maxLength": 100 },
+        "deleteReason": { "type": "string", "maxLength": 240 },
+        "deleteRejectionReason": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "entryType", "partyId", "partyName", "entryDate", "challanNo", "barcode",
+        "materialType", "productName", "polyDenier", "polyPlies", "cottonCount",
+        "cottonPlies", "twistContractionPct", "netWeightKg", "polyWeightKg",
+        "cottonWeightKg", "bagsCount", "ratePerKg", "status", "createdBy",
+        "createdByName", "createdAt", "updatedAt"
+      ]
+    },
+    "MonthlyBill": {
+      "title": "MonthlyBill",
+      "description": "Party billing invoice linking unbilled approved dispatch challans (multiple bills per party per month allowed), combined yarn weights, manual per-quality rates, fixed 5% GST, and approver-gated Paid check.",
+      "type": "object",
+      "properties": {
+        "unitId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "billNo": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "partyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partyName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "billedByPartyName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "billingMonth": { "type": "string", "maxLength": 12, "pattern": "^\\d{4}-\\d{2}$" },
+        "linkedDispatchIds": { "type": "array", "description": "Bounded list of linked dispatch entry IDs (max 50)." },
+        "linkedChallanNos": { "type": "array", "description": "Bounded list of linked dispatch challan numbers (max 50)." },
+        "totalDispatchKg": { "type": "number" },
+        "subtotalInr": { "type": "number" },
+        "gstPct": { "type": "number", "description": "Fixed 5% GST for all billing." },
+        "totalAmountInr": { "type": "number" },
+        "paidAmountInr": { "type": "number" },
+        "issueDate": { "type": "string", "maxLength": 16, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "dueDate": { "type": "string", "maxLength": 16, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "paymentStatus": { "type": "string", "enum": ["pending", "partial", "paid"] },
+        "paymentApprovalStatus": { "type": "string", "enum": ["none", "pending", "approved", "rejected"] },
+        "paidRequestedAmountInr": { "type": "number" },
+        "paidRequestedBy": { "type": "string", "maxLength": 128 },
+        "paidRequestedByName": { "type": "string", "maxLength": 100 },
+        "paymentNote": { "type": "string", "maxLength": 240 },
+        "paidApprovedBy": { "type": "string", "maxLength": 128 },
+        "paidApprovedByName": { "type": "string", "maxLength": 100 },
+        "paymentRejectionReason": { "type": "string", "maxLength": 240 },
+        "lineItems": { "type": "array", "description": "Bounded quality-wise manual rate line items (max 25)." },
+        "isVetoBill": { "type": "boolean" },
+        "vetoReason": { "type": "string", "maxLength": 240 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "billNo", "partyId", "partyName", "billingMonth", "totalDispatchKg",
+        "subtotalInr", "gstPct", "totalAmountInr", "paidAmountInr",
+        "issueDate", "dueDate", "paymentStatus", "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "Expenditure": {
+      "title": "Expenditure",
+      "description": "Mill expenditure record bifurcated strictly into Overhead Cost or Fixed Cost.",
+      "type": "object",
+      "properties": {
+        "unitId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "expenseDate": { "type": "string", "maxLength": 16, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "expenseMonth": { "type": "string", "maxLength": 12, "pattern": "^\\d{4}-\\d{2}$" },
+        "costType": { "type": "string", "enum": ["overhead", "fixed"] },
+        "category": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "expenseOwner": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "vendorName": { "type": "string", "maxLength": 100 },
+        "voucherNo": { "type": "string", "maxLength": 40 },
+        "amountInr": { "type": "number" },
+        "paymentMode": { "type": "string", "enum": ["cash", "bank", "upi", "cheque"] },
+        "notes": { "type": "string", "maxLength": 240 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "approvedBy": { "type": "string", "maxLength": 128 },
+        "approvedByName": { "type": "string", "maxLength": 100 },
+        "rejectionReason": { "type": "string", "maxLength": 240 },
+        "isVetoEntry": { "type": "boolean" },
+        "vetoReason": { "type": "string", "maxLength": 240 },
+        "deleteApprovalStatus": { "type": "string", "enum": ["none", "pending", "rejected"] },
+        "deleteRequestedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deleteRequestedByName": { "type": "string", "maxLength": 100 },
+        "deleteReason": { "type": "string", "maxLength": 240 },
+        "deleteRejectionReason": { "type": "string", "maxLength": 240 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "expenseDate", "expenseMonth", "costType", "category", "description",
+        "amountInr", "paymentMode", "status", "createdBy", "createdByName", "createdAt", "updatedAt"
+      ]
+    },
+    "Machine": {
+      "title": "Machine",
+      "description": "Textile mill machine (TFO, Combinator, S&Z, S&Z Bobbin Filler, Intermingle, Rewinder) with optional unconfirmed spindle count and party allocation for production forecasting.",
+      "type": "object",
+      "properties": {
+        "unitId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "machineType": { "type": "string", "enum": ["tfo", "combinator", "sz", "sz_bobbin_filler", "intermingle", "rewinder"] },
+        "spindleCount": { "type": "number", "description": "Spindle/position count (0 or omitted when not confirmed yet)." },
+        "spindleConfirmed": { "type": "boolean" },
+        "kgPerSpindlePerDay": { "type": "number" },
+        "estimatedDailyKg": { "type": "number" },
+        "efficiencyPct": { "type": "number" },
+        "workingHoursPerDay": { "type": "number" },
+        "runStatus": { "type": "string", "enum": ["running", "idle", "maintenance"] },
+        "tpi": { "type": "number", "description": "Default Twists Per Inch (TPI) for TFO machines (0..200)." },
+        "allocations": { "type": "array", "description": "Bounded multi-party + yarn quality + allotted spindles list (max 20), with optional per-row deck ('upper' | 'lower'), pulleySize (<=32 chars), and TPI (1..200) on TFO machines." },
+        "assignedPartyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignedPartyName": { "type": "string", "maxLength": 120 },
+        "assignedYarnSpec": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 240 },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "approvedBy": { "type": "string", "maxLength": 128 },
+        "approvedByName": { "type": "string", "maxLength": 100 },
+        "rejectionReason": { "type": "string", "maxLength": 240 },
+        "isVetoEntry": { "type": "boolean" },
+        "vetoReason": { "type": "string", "maxLength": 240 },
+        "deleteApprovalStatus": { "type": "string", "enum": ["none", "pending", "rejected"] },
+        "deleteRequestedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deleteRequestedByName": { "type": "string", "maxLength": 100 },
+        "deleteReason": { "type": "string", "maxLength": 240 },
+        "deleteRejectionReason": { "type": "string", "maxLength": 240 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "code", "name", "machineType", "spindleConfirmed", "kgPerSpindlePerDay",
+        "estimatedDailyKg", "efficiencyPct", "workingHoursPerDay", "runStatus",
+        "approvalStatus", "createdBy", "createdByName", "createdAt", "updatedAt"
+      ]
+    },
+    "QualityCheck": {
+      "title": "QualityCheck",
+      "description": "Textile yarn lot quality inspection record between Inward Receive and Dispatch / Return, subject to approval workflow and Admin Veto.",
+      "type": "object",
+      "properties": {
+        "unitId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entryId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "challanNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "partyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partyName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "inspectionDate": { "type": "string", "maxLength": 16, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "stage": { "type": "string", "enum": ["inward_raw", "pre_dispatch"] },
+        "materialType": { "type": "string", "enum": ["polyester", "cotton", "combined"] },
+        "productName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "specDenierOrCount": { "type": "number" },
+        "actualDenierOrCount": { "type": "number" },
+        "variancePct": { "type": "number" },
+        "moisturePct": { "type": "number" },
+        "twistTpm": { "type": "number" },
+        "inspectedWeightKg": { "type": "number" },
+        "passedWeightKg": { "type": "number" },
+        "rejectedWeightKg": { "type": "number" },
+        "grade": { "type": "string", "enum": ["A+", "A", "B", "C"] },
+        "defectType": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "verdict": { "type": "string", "enum": ["passed", "hold", "rejected"] },
+        "inspectorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "remarks": { "type": "string", "maxLength": 240 },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "approvedBy": { "type": "string", "maxLength": 128 },
+        "approvedByName": { "type": "string", "maxLength": 100 },
+        "rejectionReason": { "type": "string", "maxLength": 240 },
+        "isVetoEntry": { "type": "boolean" },
+        "vetoReason": { "type": "string", "maxLength": 240 },
+        "deleteApprovalStatus": { "type": "string", "enum": ["none", "pending", "rejected"] },
+        "deleteRequestedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deleteRequestedByName": { "type": "string", "maxLength": 100 },
+        "deleteReason": { "type": "string", "maxLength": 240 },
+        "deleteRejectionReason": { "type": "string", "maxLength": 240 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "entryId", "challanNo", "partyId", "partyName", "inspectionDate", "stage",
+        "materialType", "productName", "specDenierOrCount", "actualDenierOrCount",
+        "variancePct", "moisturePct", "inspectedWeightKg", "passedWeightKg",
+        "rejectedWeightKg", "grade", "defectType", "verdict", "inspectorName",
+        "approvalStatus", "createdBy", "createdByName", "createdAt", "updatedAt"
+      ]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Textile mill staff profile & onboarding record (including New Joined Staff), shift assignment, and salary structure.",
+      "type": "object",
+      "properties": {
+        "unitId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "empCode": { "type": "string", "minLength": 2, "maxLength": 20 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "phone": { "type": "string", "minLength": 10, "maxLength": 24 },
+        "department": { "type": "string", "enum": ["tfo_floor", "combinator_sz", "winding_packing", "quality_lab", "maintenance", "accounts_admin"] },
+        "designation": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "shift": { "type": "string", "enum": ["day", "night", "general"] },
+        "joiningDate": { "type": "string", "maxLength": 16, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "salaryType": { "type": "string", "enum": ["production", "monthly", "daily"] },
+        "baseSalaryInr": { "type": "number" },
+        "overtimeRatePerHrInr": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "aadhaarLast4": { "type": "string", "maxLength": 4, "pattern": "^\\d{4}$" },
+        "bankAccountLast4": { "type": "string", "maxLength": 4, "pattern": "^\\d{4}$" },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "empCode", "fullName", "phone", "department", "designation", "shift",
+        "joiningDate", "salaryType", "baseSalaryInr", "overtimeRatePerHrInr",
+        "status", "createdBy", "createdByName", "createdAt", "updatedAt"
+      ]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Daily staff roll-call attendance and overtime hours (deterministic ID att-{staffId}-{YYYY-MM-DD}).",
+      "type": "object",
+      "properties": {
+        "unitId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "empCode": { "type": "string", "minLength": 2, "maxLength": 20 },
+        "department": { "type": "string", "enum": ["tfo_floor", "combinator_sz", "winding_packing", "quality_lab", "maintenance", "accounts_admin"] },
+        "attendanceDate": { "type": "string", "maxLength": 16, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "attendanceMonth": { "type": "string", "maxLength": 12, "pattern": "^\\d{4}-\\d{2}$" },
+        "shift": { "type": "string", "enum": ["day", "night", "general"] },
+        "status": { "type": "string", "enum": ["present", "half_day", "absent", "paid_leave", "week_off"] },
+        "overtimeHours": { "type": "number" },
+        "remarks": { "type": "string", "maxLength": 240 },
+        "markedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "markedByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "staffId", "staffName", "empCode", "department", "attendanceDate",
+        "attendanceMonth", "shift", "status", "overtimeHours",
+        "markedBy", "markedByName", "createdAt", "updatedAt"
+      ]
+    },
+    "SalaryPayment": {
+      "title": "SalaryPayment",
+      "description": "Monthly staff salary settlement, advances, bonuses, and payment tracking (deterministic ID sal-{staffId}-{YYYY-MM}).",
+      "type": "object",
+      "properties": {
+        "unitId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "empCode": { "type": "string", "minLength": 2, "maxLength": 20 },
+        "department": { "type": "string", "enum": ["tfo_floor", "combinator_sz", "winding_packing", "quality_lab", "maintenance", "accounts_admin"] },
+        "salaryMonth": { "type": "string", "maxLength": 12, "pattern": "^\\d{4}-\\d{2}$" },
+        "daysInMonth": { "type": "number" },
+        "presentDays": { "type": "number" },
+        "halfDays": { "type": "number" },
+        "paidLeaveDays": { "type": "number" },
+        "weekOffDays": { "type": "number" },
+        "absentDays": { "type": "number" },
+        "payableDays": { "type": "number" },
+        "overtimeHours": { "type": "number" },
+        "productionKg": { "type": "number" },
+        "productionRatePerKgInr": { "type": "number" },
+        "grossEarnedInr": { "type": "number" },
+        "overtimePayInr": { "type": "number" },
+        "bonusInr": { "type": "number" },
+        "advanceDeductionInr": { "type": "number" },
+        "otherDeductionInr": { "type": "number" },
+        "netPayableInr": { "type": "number" },
+        "paidAmountInr": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["pending", "partial", "paid"] },
+        "paymentMode": { "type": "string", "enum": ["cash", "bank", "upi", "cheque"] },
+        "paidDate": { "type": "string", "maxLength": 16, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "notes": { "type": "string", "maxLength": 240 },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "staffId", "staffName", "empCode", "department", "salaryMonth",
+        "daysInMonth", "presentDays", "halfDays", "paidLeaveDays", "weekOffDays",
+        "absentDays", "payableDays", "overtimeHours", "grossEarnedInr",
+        "overtimePayInr", "bonusInr", "advanceDeductionInr", "otherDeductionInr",
+        "netPayableInr", "paidAmountInr", "paymentStatus",
+        "updatedBy", "updatedByName", "createdAt", "updatedAt"
+      ]
+    },
+    "ElectricLoadAppliance": {
+      "title": "ElectricLoadAppliance",
+      "description": "Unit-level electrical machinery and utility load record for connected kW/HP tracking.",
+      "type": "object",
+      "properties": {
+        "unitId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["machinery", "hvac_humidification", "compressor_utility", "lighting", "office_aux"] },
+        "powerRatingValue": { "type": "number" },
+        "powerRatingUnit": { "type": "string", "enum": ["kw", "hp", "w"] },
+        "connectedKw": { "type": "number" },
+        "quantity": { "type": "number" },
+        "phase": { "type": "string", "enum": ["3-phase", "1-phase"] },
+        "dailyRunHours": { "type": "number" },
+        "runningDaysPerMonth": { "type": "number" },
+        "loadFactorPct": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "standby", "maintenance"] },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "unitId", "name", "category", "powerRatingValue", "powerRatingUnit",
+        "connectedKw", "quantity", "phase", "dailyRunHours", "runningDaysPerMonth",
+        "loadFactorPct", "status", "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "ElectricityBillRecord": {
+      "title": "ElectricityBillRecord",
+      "description": "Uploaded monthly industrial electricity bill metadata and utility figures for unit-level analysis.",
+      "type": "object",
+      "properties": {
+        "unitId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "billingMonth": { "type": "string", "maxLength": 12, "pattern": "^\\d{4}-\\d{2}$" },
+        "providerName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "consumerNo": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "billNo": { "type": "string", "maxLength": 40 },
+        "billDate": { "type": "string", "maxLength": 16, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "dueDate": { "type": "string", "maxLength": 16, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "unitsConsumedKwh": { "type": "number" },
+        "sanctionedLoadKw": { "type": "number" },
+        "recordedMaxDemandKw": { "type": "number" },
+        "powerFactor": { "type": "number" },
+        "energyChargesInr": { "type": "number" },
+        "fixedDemandChargesInr": { "type": "number" },
+        "fuelSurchargeInr": { "type": "number" },
+        "electricityDutyInr": { "type": "number" },
+        "pfPenaltyOrRebateInr": { "type": "number" },
+        "totalBillAmountInr": { "type": "number" },
+        "billFileName": { "type": "string", "maxLength": 160 },
+        "billFileType": { "type": "string", "maxLength": 80 },
+        "billFileSizeKb": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 240 },
+        "uploadedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "unitId", "billingMonth", "providerName", "consumerNo", "billNo",
+        "billDate", "dueDate", "unitsConsumedKwh", "sanctionedLoadKw",
+        "recordedMaxDemandKw", "powerFactor", "energyChargesInr",
+        "fixedDemandChargesInr", "fuelSurchargeInr", "electricityDutyInr",
+        "pfPenaltyOrRebateInr", "totalBillAmountInr", "uploadedBy",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "FactoryLayoutPlan": {
+      "title": "FactoryLayoutPlan",
+      "description": "Unit-level interactive factory floor layout plan with bounded placed zones and equipment items.",
+      "type": "object",
+      "properties": {
+        "unitId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "floorWidthFt": { "type": "number" },
+        "floorLengthFt": { "type": "number" },
+        "gridStepFt": { "type": "number" },
+        "blueprintFileName": { "type": "string", "maxLength": 160 },
+        "items": { "type": "array" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "unitId", "title", "floorWidthFt", "floorLengthFt", "gridStepFt",
+        "items", "updatedBy", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user PII profiles accessible only by owner or admin."
+    },
+    "/teamRoles/{userId}": {
+      "schema": { "$ref": "#/entities/TeamRole" },
+      "description": "RBAC role registry governing approver, operator, and accountant access."
+    },
+    "/units/{unitId}": {
+      "schema": { "$ref": "#/entities/MillUnit" },
+      "description": "Manufacturing units and divisions under Neelam Textile, managed by Admin."
+    },
+    "/parties/{partyId}": {
+      "schema": { "$ref": "#/entities/Party" },
+      "description": "Textile client parties with opening stock and recency metadata."
+    },
+    "/billedByParties/{billedByPartyId}": {
+      "schema": { "$ref": "#/entities/BilledByParty" },
+      "description": "Managed Billed by Party firms/names selectable on monthly and Veto bills (Neelam Textile is default)."
+    },
+    "/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/YarnEntry" },
+      "description": "Inward and outward yarn entries subject to single-approver sign-off."
+    },
+    "/bills/{billId}": {
+      "schema": { "$ref": "#/entities/MonthlyBill" },
+      "description": "Monthly billing statements and payment deadline tracking."
+    },
+    "/expenditures/{expenditureId}": {
+      "schema": { "$ref": "#/entities/Expenditure" },
+      "description": "Mill expenditure ledger bifurcated into Overhead Cost and Fixed Cost."
+    },
+    "/machines/{machineId}": {
+      "schema": { "$ref": "#/entities/Machine" },
+      "description": "Textile mill machine fleet, spindle configuration, and party-wise production allocation."
+    },
+    "/qualityChecks/{qualityId}": {
+      "schema": { "$ref": "#/entities/QualityCheck" },
+      "description": "Inward yarn quality inspection records clearing lots for Dispatch or routing failed lots to Return."
+    },
+    "/staffMembers/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Mill workforce directory and newly joined staff onboarding records."
+    },
+    "/attendanceRecords/{attendanceId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Daily staff attendance roll-call and overtime logs."
+    },
+    "/salaryPayments/{paymentId}": {
+      "schema": { "$ref": "#/entities/SalaryPayment" },
+      "description": "Monthly payroll calculations, advance deductions, and salary payment settlements."
+    },
+    "/electricAppliances/{applianceId}": {
+      "schema": { "$ref": "#/entities/ElectricLoadAppliance" },
+      "description": "Unit-level electrical machinery and utility load register."
+    },
+    "/electricityBills/{billId}": {
+      "schema": { "$ref": "#/entities/ElectricityBillRecord" },
+      "description": "Uploaded monthly electricity bill records and audit metrics per unit."
+    },
+    "/factoryLayouts/{layoutId}": {
+      "schema": { "$ref": "#/entities/FactoryLayoutPlan" },
+      "description": "Interactive floor layout blueprints and machine zone coordinates per manufacturing unit."
+    }
+  }
+}

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="coneBlue" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4A64A6" />
+      <stop offset="100%" stop-color="#364C88" />
+    </linearGradient>
+    <linearGradient id="coneFace" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#DCE7F5" />
+      <stop offset="100%" stop-color="#EAF1FA" />
+    </linearGradient>
+  </defs>
+
+  <!-- Crisp rounded app icon canvas -->
+  <rect width="512" height="512" rx="112" fill="#FFFFFF" />
+
+  <!-- Outer circular emblem frame matching Neelam Textile seal -->
+  <circle cx="256" cy="256" r="224" fill="#F8FAFC" stroke="#3B528C" stroke-width="10" />
+
+  <!-- Stepped Yarn Cone Silhouette -->
+  <polygon
+    points="200,96 312,96 312,116 336,116 336,136 394,386 354,386 354,414 158,414 158,386 118,386 176,136 176,116 200,116"
+    fill="url(#coneBlue)"
+    stroke="#32467C"
+    stroke-width="2"
+    stroke-linejoin="miter"
+  />
+
+  <!-- Inner Light Tapered Yarn Face -->
+  <path
+    d="M 188,148 L 324,148 L 370,356 Q 256,346 142,356 Z"
+    fill="url(#coneFace)"
+  />
+
+  <!-- Interlocked Geometric NT Monogram (clean rounded joins, balanced inside cone) -->
+  <g fill="none" stroke="#33487E" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <!-- N -->
+    <path d="M 196,294 L 196,192 L 260,294 L 260,188" />
+    <!-- T (crossbar interlocking with N right stem, vertical stem extending cleanly lower) -->
+    <path d="M 244,224 L 322,224" />
+    <path d="M 283,224 L 283,332" />
+  </g>
+</svg>

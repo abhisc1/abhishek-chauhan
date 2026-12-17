@@ -1,0 +1,1272 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Primitives ---
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'abhishek141992@gmail.com' ||
+        (
+          exists(/databases/$(database)/documents/teamRoles/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/teamRoles/$(request.auth.uid)).data.role == 'admin' &&
+          get(/databases/$(database)/documents/teamRoles/$(request.auth.uid)).data.active == true
+        )
+      );
+    }
+
+    function isApprover() {
+      return isAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/teamRoles/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/teamRoles/$(request.auth.uid)).data.role == 'approver' &&
+        get(/databases/$(database)/documents/teamRoles/$(request.auth.uid)).data.active == true
+      );
+    }
+
+    function isTeamMember() {
+      return isAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/teamRoles/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/teamRoles/$(request.auth.uid)).data.active == true
+      );
+    }
+
+    function isAccountantOrAdmin() {
+      return isAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/teamRoles/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/teamRoles/$(request.auth.uid)).data.role == 'accountant' &&
+        get(/databases/$(database)/documents/teamRoles/$(request.auth.uid)).data.active == true
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 24)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTeamRole(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'active', 'assignedBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'role', 'active', 'assignedBy', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.role in ['admin', 'approver', 'operator', 'accountant'] &&
+        data.active is bool &&
+        isValidId(data.assignedBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMillUnit(data) {
+      return data.keys().hasAll(['code', 'name', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'code', 'name', 'location', 'gstin', 'managerName', 'phone',
+          'active', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.code is string && data.code.size() >= 2 && data.code.size() <= 20 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        (!('location' in data) || (data.location is string && data.location.size() <= 120)) &&
+        (!('gstin' in data) || (data.gstin is string && data.gstin.size() <= 20)) &&
+        (!('managerName' in data) || (data.managerName is string && data.managerName.size() <= 100)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 24)) &&
+        data.active is bool &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidParty(data) {
+      return data.keys().hasAll(['name', 'phone', 'openingStockPolyKg', 'openingStockCottonKg', 'creditDays', 'lastActivityMs', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'phone', 'gstin', 'city', 'openingStockPolyKg', 'openingStockCottonKg', 'creditDays', 'lastActivityMs', 'createdBy', 'vetoHidden', 'vetoHiddenAt', 'vetoReason', 'deliveryCompletedDate', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.phone is string && data.phone.size() <= 24 &&
+        (!('gstin' in data) || (data.gstin is string && data.gstin.size() <= 20)) &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 80)) &&
+        data.openingStockPolyKg is number && data.openingStockPolyKg >= -1000000 && data.openingStockPolyKg <= 10000000 &&
+        data.openingStockCottonKg is number && data.openingStockCottonKg >= -1000000 && data.openingStockCottonKg <= 10000000 &&
+        data.creditDays is number && data.creditDays >= 0 && data.creditDays <= 365 &&
+        data.lastActivityMs is number && data.lastActivityMs >= 0 &&
+        isValidId(data.createdBy) &&
+        (!('vetoHidden' in data) || data.vetoHidden is bool) &&
+        (!('vetoHiddenAt' in data) || (data.vetoHiddenAt is string && data.vetoHiddenAt.size() <= 16)) &&
+        (!('vetoReason' in data) || (data.vetoReason is string && data.vetoReason.size() <= 240)) &&
+        (!('deliveryCompletedDate' in data) || (data.deliveryCompletedDate is string && data.deliveryCompletedDate.size() <= 16)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBilledByParty(data) {
+      return data.keys().hasAll(['name', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'gstin', 'isDefault', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        (!('gstin' in data) || (data.gstin is string && data.gstin.size() <= 20)) &&
+        (!('isDefault' in data) || data.isDefault is bool) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidYarnEntry(data) {
+      return data.keys().hasAll([
+          'entryType', 'partyId', 'partyName', 'entryDate', 'challanNo', 'barcode',
+          'materialType', 'productName', 'polyDenier', 'polyPlies', 'cottonCount',
+          'cottonPlies', 'twistContractionPct', 'netWeightKg', 'polyWeightKg',
+          'cottonWeightKg', 'bagsCount', 'ratePerKg', 'status', 'createdBy',
+          'createdByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'unitId', 'entryType', 'partyId', 'partyName', 'entryDate', 'challanNo', 'lotNo', 'barcode',
+          'materialType', 'polyesterType', 'combinedComposition', 'productName', 'polyDenier', 'polyPlies',
+          'polyDenier2', 'polyPlies2', 'polyWeight2Kg', 'cottonCount', 'cottonPlies',
+          'cottonCount2', 'cottonPlies2', 'cottonWeight2Kg', 'twistContractionPct',
+          'netWeightKg', 'polyWeightKg', 'cottonWeightKg', 'bagsCount', 'packageUnit',
+          'ratePerKg', 'status', 'rejectionReason', 'notes', 'isDuplicate',
+          'duplicateOfId', 'duplicateRemark', 'duplicateConfirmed', 'isVetoEntry',
+          'vetoReason', 'createdBy', 'createdByName', 'approvedBy', 'approvedByName',
+          'deleteApprovalStatus', 'deleteRequestedBy', 'deleteRequestedByName',
+          'deleteReason', 'deleteRejectionReason', 'createdAt', 'updatedAt'
+        ]) &&
+        (!('unitId' in data) || isValidId(data.unitId)) &&
+        data.entryType in ['receive', 'return', 'dispatch'] &&
+        isValidId(data.partyId) &&
+        data.partyName is string && data.partyName.size() >= 2 && data.partyName.size() <= 120 &&
+        data.entryDate is string && data.entryDate.size() <= 16 && data.entryDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.challanNo is string && data.challanNo.size() >= 1 && data.challanNo.size() <= 40 &&
+        (!('lotNo' in data) || (data.lotNo is string && data.lotNo.size() >= 1 && data.lotNo.size() <= 40)) &&
+        data.barcode is string && data.barcode.size() <= 64 &&
+        data.materialType in ['polyester', 'cotton', 'combined'] &&
+        (!('polyesterType' in data) || data.polyesterType in ['filament', 'mono']) &&
+        (!('combinedComposition' in data) || data.combinedComposition in ['poly_cotton', 'poly_poly', 'cotton_cotton']) &&
+        data.productName is string && data.productName.size() >= 2 && data.productName.size() <= 120 &&
+        data.polyDenier is number && data.polyDenier >= 0 && data.polyDenier <= 10000 &&
+        data.polyPlies is number && data.polyPlies >= 0 && data.polyPlies <= 20 &&
+        (!('polyDenier2' in data) || (data.polyDenier2 is number && data.polyDenier2 >= 0 && data.polyDenier2 <= 10000)) &&
+        (!('polyPlies2' in data) || (data.polyPlies2 is number && data.polyPlies2 >= 0 && data.polyPlies2 <= 20)) &&
+        (!('polyWeight2Kg' in data) || (data.polyWeight2Kg is number && data.polyWeight2Kg >= 0 && data.polyWeight2Kg <= 1000000)) &&
+        data.cottonCount is number && data.cottonCount >= 0 && data.cottonCount <= 500 &&
+        data.cottonPlies is number && data.cottonPlies >= 0 && data.cottonPlies <= 20 &&
+        (!('cottonCount2' in data) || (data.cottonCount2 is number && data.cottonCount2 >= 0 && data.cottonCount2 <= 500)) &&
+        (!('cottonPlies2' in data) || (data.cottonPlies2 is number && data.cottonPlies2 >= 0 && data.cottonPlies2 <= 20)) &&
+        (!('cottonWeight2Kg' in data) || (data.cottonWeight2Kg is number && data.cottonWeight2Kg >= 0 && data.cottonWeight2Kg <= 1000000)) &&
+        data.twistContractionPct is number && data.twistContractionPct >= 0 && data.twistContractionPct <= 50 &&
+        data.netWeightKg is number && data.netWeightKg > 0 && data.netWeightKg <= 1000000 &&
+        data.polyWeightKg is number && data.polyWeightKg >= 0 && data.polyWeightKg <= 1000000 &&
+        data.cottonWeightKg is number && data.cottonWeightKg >= 0 && data.cottonWeightKg <= 1000000 &&
+        data.bagsCount is number && data.bagsCount >= 0 && data.bagsCount <= 50000 &&
+        (!('packageUnit' in data) || data.packageUnit in ['cartons', 'bags']) &&
+        data.ratePerKg is number && data.ratePerKg >= 0 && data.ratePerKg <= 100000 &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 240)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+        (!('isDuplicate' in data) || data.isDuplicate is bool) &&
+        (!('duplicateOfId' in data) || isValidId(data.duplicateOfId)) &&
+        (!('duplicateRemark' in data) || (data.duplicateRemark is string && data.duplicateRemark.size() <= 320)) &&
+        (!('duplicateConfirmed' in data) || data.duplicateConfirmed is bool) &&
+        (!('isVetoEntry' in data) || data.isVetoEntry is bool) &&
+        (!('vetoReason' in data) || (data.vetoReason is string && data.vetoReason.size() <= 240)) &&
+        isValidId(data.createdBy) &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 100 &&
+        (!('approvedBy' in data) || (data.approvedBy is string && data.approvedBy.size() <= 128)) &&
+        (!('approvedByName' in data) || (data.approvedByName is string && data.approvedByName.size() <= 100)) &&
+        (!('deleteApprovalStatus' in data) || data.deleteApprovalStatus in ['none', 'pending', 'rejected']) &&
+        (!('deleteRequestedBy' in data) || isValidId(data.deleteRequestedBy)) &&
+        (!('deleteRequestedByName' in data) || (data.deleteRequestedByName is string && data.deleteRequestedByName.size() <= 100)) &&
+        (!('deleteReason' in data) || (data.deleteReason is string && data.deleteReason.size() <= 240)) &&
+        (!('deleteRejectionReason' in data) || (data.deleteRejectionReason is string && data.deleteRejectionReason.size() <= 240)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMonthlyBill(data) {
+      return data.keys().hasAll([
+          'billNo', 'partyId', 'partyName', 'billingMonth', 'totalDispatchKg',
+          'subtotalInr', 'gstPct', 'totalAmountInr', 'paidAmountInr',
+          'issueDate', 'dueDate', 'paymentStatus', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'unitId', 'billNo', 'partyId', 'partyName', 'billedByPartyName', 'billingMonth', 'linkedDispatchIds', 'linkedChallanNos',
+          'totalDispatchKg', 'subtotalInr', 'gstPct', 'totalAmountInr', 'paidAmountInr',
+          'issueDate', 'dueDate', 'paymentStatus', 'paymentApprovalStatus',
+          'paidRequestedAmountInr', 'paidRequestedBy', 'paidRequestedByName', 'paymentNote',
+          'paidApprovedBy', 'paidApprovedByName', 'paymentRejectionReason',
+          'lineItems', 'isVetoBill', 'vetoReason', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        (!('unitId' in data) || isValidId(data.unitId)) &&
+        data.billNo is string && data.billNo.size() >= 3 && data.billNo.size() <= 40 &&
+        isValidId(data.partyId) &&
+        data.partyName is string && data.partyName.size() >= 2 && data.partyName.size() <= 120 &&
+        (!('billedByPartyName' in data) || (data.billedByPartyName is string && data.billedByPartyName.size() >= 2 && data.billedByPartyName.size() <= 120)) &&
+        data.billingMonth is string && data.billingMonth.size() <= 12 && data.billingMonth.matches('^\\d{4}-\\d{2}$') &&
+        (!('linkedDispatchIds' in data) || (data.linkedDispatchIds is list && data.linkedDispatchIds.size() <= 50 && (data.linkedDispatchIds.size() == 0 || data.linkedDispatchIds[0] is string))) &&
+        (!('linkedChallanNos' in data) || (data.linkedChallanNos is list && data.linkedChallanNos.size() <= 50 && (data.linkedChallanNos.size() == 0 || data.linkedChallanNos[0] is string))) &&
+        data.totalDispatchKg is number && data.totalDispatchKg >= 0 && data.totalDispatchKg <= 10000000 &&
+        data.subtotalInr is number && data.subtotalInr >= 0 &&
+        data.gstPct is number && data.gstPct == 5 &&
+        data.totalAmountInr is number && data.totalAmountInr >= 0 &&
+        data.paidAmountInr is number && data.paidAmountInr >= 0 && data.paidAmountInr <= data.totalAmountInr + 1 &&
+        data.issueDate is string && data.issueDate.size() <= 16 && data.issueDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.dueDate is string && data.dueDate.size() <= 16 && data.dueDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.paymentStatus in ['pending', 'partial', 'paid'] &&
+        (!('paymentApprovalStatus' in data) || data.paymentApprovalStatus in ['none', 'pending', 'approved', 'rejected']) &&
+        (!('paidRequestedAmountInr' in data) || (data.paidRequestedAmountInr is number && data.paidRequestedAmountInr >= 0 && data.paidRequestedAmountInr <= data.totalAmountInr + 1)) &&
+        (!('paidRequestedBy' in data) || (data.paidRequestedBy is string && data.paidRequestedBy.size() <= 128)) &&
+        (!('paidRequestedByName' in data) || (data.paidRequestedByName is string && data.paidRequestedByName.size() <= 100)) &&
+        (!('paymentNote' in data) || (data.paymentNote is string && data.paymentNote.size() <= 240)) &&
+        (!('paidApprovedBy' in data) || (data.paidApprovedBy is string && data.paidApprovedBy.size() <= 128)) &&
+        (!('paidApprovedByName' in data) || (data.paidApprovedByName is string && data.paidApprovedByName.size() <= 100)) &&
+        (!('paymentRejectionReason' in data) || (data.paymentRejectionReason is string && data.paymentRejectionReason.size() <= 240)) &&
+        (!('lineItems' in data) || (data.lineItems is list && data.lineItems.size() <= 25 && (data.lineItems.size() == 0 || data.lineItems[0] is map))) &&
+        (!('isVetoBill' in data) || data.isVetoBill is bool) &&
+        (!('vetoReason' in data) || (data.vetoReason is string && data.vetoReason.size() <= 240)) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExpenditure(data) {
+      return data.keys().hasAll([
+          'expenseDate', 'expenseMonth', 'costType', 'category', 'description',
+          'amountInr', 'paymentMode', 'status', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'unitId', 'expenseDate', 'expenseMonth', 'costType', 'category', 'expenseOwner',
+          'description', 'vendorName', 'voucherNo', 'amountInr', 'paymentMode', 'notes',
+          'status', 'approvedBy', 'approvedByName', 'rejectionReason',
+          'isVetoEntry', 'vetoReason', 'deleteApprovalStatus', 'deleteRequestedBy',
+          'deleteRequestedByName', 'deleteReason', 'deleteRejectionReason',
+          'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+        ]) &&
+        (!('unitId' in data) || isValidId(data.unitId)) &&
+        data.expenseDate is string && data.expenseDate.size() <= 16 && data.expenseDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.expenseMonth is string && data.expenseMonth.size() <= 12 && data.expenseMonth.matches('^\\d{4}-\\d{2}$') &&
+        data.costType in ['overhead', 'fixed'] &&
+        data.category is string && data.category.size() >= 2 && data.category.size() <= 80 &&
+        (!('expenseOwner' in data) || (data.expenseOwner is string && data.expenseOwner.size() <= 100)) &&
+        data.description is string && data.description.size() >= 2 && data.description.size() <= 160 &&
+        (!('vendorName' in data) || (data.vendorName is string && data.vendorName.size() <= 100)) &&
+        (!('voucherNo' in data) || (data.voucherNo is string && data.voucherNo.size() <= 40)) &&
+        data.amountInr is number && data.amountInr > 0 && data.amountInr <= 100000000 &&
+        data.paymentMode in ['cash', 'bank', 'upi', 'cheque'] &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 240)) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        (!('approvedBy' in data) || (data.approvedBy is string && data.approvedBy.size() <= 128)) &&
+        (!('approvedByName' in data) || (data.approvedByName is string && data.approvedByName.size() <= 100)) &&
+        (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 240)) &&
+        (!('isVetoEntry' in data) || data.isVetoEntry is bool) &&
+        (!('vetoReason' in data) || (data.vetoReason is string && data.vetoReason.size() <= 240)) &&
+        (!('deleteApprovalStatus' in data) || data.deleteApprovalStatus in ['none', 'pending', 'rejected']) &&
+        (!('deleteRequestedBy' in data) || isValidId(data.deleteRequestedBy)) &&
+        (!('deleteRequestedByName' in data) || (data.deleteRequestedByName is string && data.deleteRequestedByName.size() <= 100)) &&
+        (!('deleteReason' in data) || (data.deleteReason is string && data.deleteReason.size() <= 240)) &&
+        (!('deleteRejectionReason' in data) || (data.deleteRejectionReason is string && data.deleteRejectionReason.size() <= 240)) &&
+        isValidId(data.createdBy) &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMachine(data) {
+      return data.keys().hasAll([
+          'code', 'name', 'machineType', 'spindleConfirmed', 'kgPerSpindlePerDay',
+          'estimatedDailyKg', 'efficiencyPct', 'workingHoursPerDay', 'runStatus',
+          'approvalStatus', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'unitId', 'code', 'name', 'machineType', 'spindleCount', 'spindleConfirmed',
+          'kgPerSpindlePerDay', 'estimatedDailyKg', 'efficiencyPct', 'workingHoursPerDay',
+          'runStatus', 'tpi', 'allocations', 'assignedPartyId', 'assignedPartyName',
+          'assignedYarnSpec', 'notes',
+          'approvalStatus', 'approvedBy', 'approvedByName', 'rejectionReason',
+          'isVetoEntry', 'vetoReason', 'deleteApprovalStatus', 'deleteRequestedBy',
+          'deleteRequestedByName', 'deleteReason', 'deleteRejectionReason',
+          'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+        ]) &&
+        (!('unitId' in data) || isValidId(data.unitId)) &&
+        data.code is string && data.code.size() >= 2 && data.code.size() <= 24 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        data.machineType in ['tfo', 'combinator', 'sz', 'sz_bobbin_filler', 'intermingle', 'rewinder'] &&
+        (!('spindleCount' in data) || data.spindleCount == null || (data.spindleCount is number && data.spindleCount >= 0 && data.spindleCount <= 5000)) &&
+        data.spindleConfirmed is bool &&
+        data.kgPerSpindlePerDay is number && data.kgPerSpindlePerDay >= 0 && data.kgPerSpindlePerDay <= 200 &&
+        data.estimatedDailyKg is number && data.estimatedDailyKg >= 0 && data.estimatedDailyKg <= 50000 &&
+        data.efficiencyPct is number && data.efficiencyPct >= 1 && data.efficiencyPct <= 100 &&
+        data.workingHoursPerDay is number && data.workingHoursPerDay >= 1 && data.workingHoursPerDay <= 24 &&
+        data.runStatus in ['running', 'idle', 'maintenance'] &&
+        (!('tpi' in data) || (data.tpi is number && data.tpi >= 0 && data.tpi <= 200)) &&
+        (!('allocations' in data) || (data.allocations is list && data.allocations.size() <= 20)) &&
+        (!('assignedPartyId' in data) || data.assignedPartyId == '' || isValidId(data.assignedPartyId)) &&
+        (!('assignedPartyName' in data) || (data.assignedPartyName is string && data.assignedPartyName.size() <= 120)) &&
+        (!('assignedYarnSpec' in data) || (data.assignedYarnSpec is string && data.assignedYarnSpec.size() <= 80)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 240)) &&
+        data.approvalStatus in ['pending', 'approved', 'rejected'] &&
+        (!('approvedBy' in data) || (data.approvedBy is string && data.approvedBy.size() <= 128)) &&
+        (!('approvedByName' in data) || (data.approvedByName is string && data.approvedByName.size() <= 100)) &&
+        (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 240)) &&
+        (!('isVetoEntry' in data) || data.isVetoEntry is bool) &&
+        (!('vetoReason' in data) || (data.vetoReason is string && data.vetoReason.size() <= 240)) &&
+        (!('deleteApprovalStatus' in data) || data.deleteApprovalStatus in ['none', 'pending', 'rejected']) &&
+        (!('deleteRequestedBy' in data) || isValidId(data.deleteRequestedBy)) &&
+        (!('deleteRequestedByName' in data) || (data.deleteRequestedByName is string && data.deleteRequestedByName.size() <= 100)) &&
+        (!('deleteReason' in data) || (data.deleteReason is string && data.deleteReason.size() <= 240)) &&
+        (!('deleteRejectionReason' in data) || (data.deleteRejectionReason is string && data.deleteRejectionReason.size() <= 240)) &&
+        isValidId(data.createdBy) &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidQualityCheck(data) {
+      return data.keys().hasAll([
+          'entryId', 'challanNo', 'partyId', 'partyName', 'inspectionDate', 'stage',
+          'materialType', 'productName', 'specDenierOrCount', 'actualDenierOrCount',
+          'variancePct', 'moisturePct', 'inspectedWeightKg', 'passedWeightKg',
+          'rejectedWeightKg', 'grade', 'defectType', 'verdict', 'inspectorName',
+          'approvalStatus', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'unitId', 'entryId', 'challanNo', 'partyId', 'partyName', 'inspectionDate', 'stage',
+          'materialType', 'productName', 'specDenierOrCount', 'actualDenierOrCount',
+          'variancePct', 'moisturePct', 'twistTpm', 'inspectedWeightKg', 'passedWeightKg',
+          'rejectedWeightKg', 'grade', 'defectType', 'verdict', 'inspectorName', 'remarks',
+          'approvalStatus', 'approvedBy', 'approvedByName', 'rejectionReason',
+          'isVetoEntry', 'vetoReason', 'deleteApprovalStatus', 'deleteRequestedBy',
+          'deleteRequestedByName', 'deleteReason', 'deleteRejectionReason',
+          'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+        ]) &&
+        (!('unitId' in data) || isValidId(data.unitId)) &&
+        isValidId(data.entryId) &&
+        data.challanNo is string && data.challanNo.size() >= 1 && data.challanNo.size() <= 40 &&
+        isValidId(data.partyId) &&
+        data.partyName is string && data.partyName.size() >= 2 && data.partyName.size() <= 120 &&
+        data.inspectionDate is string && data.inspectionDate.size() <= 16 && data.inspectionDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.stage in ['inward_raw', 'pre_dispatch'] &&
+        data.materialType in ['polyester', 'cotton', 'combined'] &&
+        data.productName is string && data.productName.size() >= 2 && data.productName.size() <= 120 &&
+        data.specDenierOrCount is number && data.specDenierOrCount >= 0 && data.specDenierOrCount <= 10000 &&
+        data.actualDenierOrCount is number && data.actualDenierOrCount >= 0 && data.actualDenierOrCount <= 10000 &&
+        data.variancePct is number && data.variancePct >= -100 && data.variancePct <= 500 &&
+        data.moisturePct is number && data.moisturePct >= 0 && data.moisturePct <= 50 &&
+        (!('twistTpm' in data) || (data.twistTpm is number && data.twistTpm >= 0 && data.twistTpm <= 5000)) &&
+        data.inspectedWeightKg is number && data.inspectedWeightKg > 0 && data.inspectedWeightKg <= 1000000 &&
+        data.passedWeightKg is number && data.passedWeightKg >= 0 && data.passedWeightKg <= data.inspectedWeightKg + 0.01 &&
+        data.rejectedWeightKg is number && data.rejectedWeightKg >= 0 && data.rejectedWeightKg <= data.inspectedWeightKg + 0.01 &&
+        data.grade in ['A+', 'A', 'B', 'C'] &&
+        data.defectType is string && data.defectType.size() >= 2 && data.defectType.size() <= 80 &&
+        data.verdict in ['passed', 'hold', 'rejected'] &&
+        data.inspectorName is string && data.inspectorName.size() >= 1 && data.inspectorName.size() <= 100 &&
+        (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 240)) &&
+        data.approvalStatus in ['pending', 'approved', 'rejected'] &&
+        (!('approvedBy' in data) || (data.approvedBy is string && data.approvedBy.size() <= 128)) &&
+        (!('approvedByName' in data) || (data.approvedByName is string && data.approvedByName.size() <= 100)) &&
+        (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 240)) &&
+        (!('isVetoEntry' in data) || data.isVetoEntry is bool) &&
+        (!('vetoReason' in data) || (data.vetoReason is string && data.vetoReason.size() <= 240)) &&
+        (!('deleteApprovalStatus' in data) || data.deleteApprovalStatus in ['none', 'pending', 'rejected']) &&
+        (!('deleteRequestedBy' in data) || isValidId(data.deleteRequestedBy)) &&
+        (!('deleteRequestedByName' in data) || (data.deleteRequestedByName is string && data.deleteRequestedByName.size() <= 100)) &&
+        (!('deleteReason' in data) || (data.deleteReason is string && data.deleteReason.size() <= 240)) &&
+        (!('deleteRejectionReason' in data) || (data.deleteRejectionReason is string && data.deleteRejectionReason.size() <= 240)) &&
+        isValidId(data.createdBy) &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStaffMember(data) {
+      return data.keys().hasAll([
+          'empCode', 'fullName', 'phone', 'department', 'designation', 'shift',
+          'joiningDate', 'salaryType', 'baseSalaryInr', 'overtimeRatePerHrInr',
+          'status', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'unitId', 'empCode', 'fullName', 'phone', 'department', 'designation', 'shift',
+          'joiningDate', 'salaryType', 'baseSalaryInr', 'overtimeRatePerHrInr',
+          'status', 'aadhaarLast4', 'bankAccountLast4', 'notes',
+          'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+        ]) &&
+        (!('unitId' in data) || isValidId(data.unitId)) &&
+        data.empCode is string && data.empCode.size() >= 2 && data.empCode.size() <= 20 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+        data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 24 &&
+        data.department in ['tfo_floor', 'combinator_sz', 'winding_packing', 'quality_lab', 'maintenance', 'accounts_admin'] &&
+        data.designation is string && data.designation.size() >= 2 && data.designation.size() <= 80 &&
+        data.shift in ['day', 'night', 'general'] &&
+        data.joiningDate is string && data.joiningDate.size() <= 16 && data.joiningDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.salaryType in ['production', 'monthly', 'daily'] &&
+        data.baseSalaryInr is number && data.baseSalaryInr > 0 && data.baseSalaryInr <= 1000000 &&
+        data.overtimeRatePerHrInr is number && data.overtimeRatePerHrInr >= 0 && data.overtimeRatePerHrInr <= 5000 &&
+        data.status in ['active', 'inactive'] &&
+        (!('aadhaarLast4' in data) || (data.aadhaarLast4 is string && data.aadhaarLast4.size() == 4 && data.aadhaarLast4.matches('^\\d{4}$'))) &&
+        (!('bankAccountLast4' in data) || (data.bankAccountLast4 is string && data.bankAccountLast4.size() == 4 && data.bankAccountLast4.matches('^\\d{4}$'))) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 240)) &&
+        isValidId(data.createdBy) &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAttendanceRecord(data) {
+      return data.keys().hasAll([
+          'staffId', 'staffName', 'empCode', 'department', 'attendanceDate',
+          'attendanceMonth', 'shift', 'status', 'overtimeHours',
+          'markedBy', 'markedByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'unitId', 'staffId', 'staffName', 'empCode', 'department', 'attendanceDate',
+          'attendanceMonth', 'shift', 'status', 'overtimeHours', 'remarks',
+          'markedBy', 'markedByName', 'createdAt', 'updatedAt'
+        ]) &&
+        (!('unitId' in data) || isValidId(data.unitId)) &&
+        isValidId(data.staffId) &&
+        data.staffName is string && data.staffName.size() >= 2 && data.staffName.size() <= 100 &&
+        data.empCode is string && data.empCode.size() >= 2 && data.empCode.size() <= 20 &&
+        data.department in ['tfo_floor', 'combinator_sz', 'winding_packing', 'quality_lab', 'maintenance', 'accounts_admin'] &&
+        data.attendanceDate is string && data.attendanceDate.size() <= 16 && data.attendanceDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.attendanceMonth is string && data.attendanceMonth.size() <= 12 && data.attendanceMonth.matches('^\\d{4}-\\d{2}$') &&
+        data.shift in ['day', 'night', 'general'] &&
+        data.status in ['present', 'half_day', 'absent', 'paid_leave', 'week_off'] &&
+        data.overtimeHours is number && data.overtimeHours >= 0 && data.overtimeHours <= 12 &&
+        (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 240)) &&
+        isValidId(data.markedBy) &&
+        data.markedByName is string && data.markedByName.size() >= 1 && data.markedByName.size() <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSalaryPayment(data) {
+      return data.keys().hasAll([
+          'staffId', 'staffName', 'empCode', 'department', 'salaryMonth',
+          'daysInMonth', 'presentDays', 'halfDays', 'paidLeaveDays', 'weekOffDays',
+          'absentDays', 'payableDays', 'overtimeHours', 'grossEarnedInr',
+          'overtimePayInr', 'bonusInr', 'advanceDeductionInr', 'otherDeductionInr',
+          'netPayableInr', 'paidAmountInr', 'paymentStatus',
+          'updatedBy', 'updatedByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'unitId', 'staffId', 'staffName', 'empCode', 'department', 'salaryMonth',
+          'daysInMonth', 'presentDays', 'halfDays', 'paidLeaveDays', 'weekOffDays',
+          'absentDays', 'payableDays', 'overtimeHours', 'productionKg', 'productionRatePerKgInr',
+          'grossEarnedInr', 'overtimePayInr', 'bonusInr', 'advanceDeductionInr', 'otherDeductionInr',
+          'netPayableInr', 'paidAmountInr', 'paymentStatus', 'paymentMode', 'paidDate', 'notes',
+          'updatedBy', 'updatedByName', 'createdAt', 'updatedAt'
+        ]) &&
+        (!('unitId' in data) || isValidId(data.unitId)) &&
+        isValidId(data.staffId) &&
+        data.staffName is string && data.staffName.size() >= 2 && data.staffName.size() <= 100 &&
+        data.empCode is string && data.empCode.size() >= 2 && data.empCode.size() <= 20 &&
+        data.department in ['tfo_floor', 'combinator_sz', 'winding_packing', 'quality_lab', 'maintenance', 'accounts_admin'] &&
+        data.salaryMonth is string && data.salaryMonth.size() <= 12 && data.salaryMonth.matches('^\\d{4}-\\d{2}$') &&
+        data.daysInMonth is number && data.daysInMonth >= 28 && data.daysInMonth <= 31 &&
+        data.presentDays is number && data.presentDays >= 0 && data.presentDays <= 31 &&
+        data.halfDays is number && data.halfDays >= 0 && data.halfDays <= 31 &&
+        data.paidLeaveDays is number && data.paidLeaveDays >= 0 && data.paidLeaveDays <= 31 &&
+        data.weekOffDays is number && data.weekOffDays >= 0 && data.weekOffDays <= 31 &&
+        data.absentDays is number && data.absentDays >= 0 && data.absentDays <= 31 &&
+        data.payableDays is number && data.payableDays >= 0 && data.payableDays <= 31 &&
+        data.overtimeHours is number && data.overtimeHours >= 0 && data.overtimeHours <= 372 &&
+        (!('productionKg' in data) || (data.productionKg is number && data.productionKg >= 0 && data.productionKg <= 1000000)) &&
+        (!('productionRatePerKgInr' in data) || (data.productionRatePerKgInr is number && data.productionRatePerKgInr >= 0 && data.productionRatePerKgInr <= 5000)) &&
+        data.grossEarnedInr is number && data.grossEarnedInr >= 0 && data.grossEarnedInr <= 10000000 &&
+        data.overtimePayInr is number && data.overtimePayInr >= 0 && data.overtimePayInr <= 1000000 &&
+        data.bonusInr is number && data.bonusInr >= 0 && data.bonusInr <= 1000000 &&
+        data.advanceDeductionInr is number && data.advanceDeductionInr >= 0 && data.advanceDeductionInr <= 1000000 &&
+        data.otherDeductionInr is number && data.otherDeductionInr >= 0 && data.otherDeductionInr <= 1000000 &&
+        data.netPayableInr is number && data.netPayableInr >= 0 && data.netPayableInr <= 10000000 &&
+        data.paidAmountInr is number && data.paidAmountInr >= 0 && data.paidAmountInr <= data.netPayableInr + 1 &&
+        data.paymentStatus in ['pending', 'partial', 'paid'] &&
+        (!('paymentMode' in data) || data.paymentMode in ['cash', 'bank', 'upi', 'cheque']) &&
+        (!('paidDate' in data) || (data.paidDate is string && data.paidDate.size() <= 16 && data.paidDate.matches('^\\d{4}-\\d{2}-\\d{2}$'))) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 240)) &&
+        isValidId(data.updatedBy) &&
+        data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidElectricAppliance(data) {
+      return data.keys().hasAll([
+          'unitId', 'name', 'category', 'powerRatingValue', 'powerRatingUnit',
+          'connectedKw', 'quantity', 'phase', 'dailyRunHours', 'runningDaysPerMonth',
+          'loadFactorPct', 'status', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'unitId', 'name', 'category', 'powerRatingValue', 'powerRatingUnit',
+          'connectedKw', 'quantity', 'phase', 'dailyRunHours', 'runningDaysPerMonth',
+          'loadFactorPct', 'status', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.unitId) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.category in ['machinery', 'hvac_humidification', 'compressor_utility', 'lighting', 'office_aux'] &&
+        data.powerRatingValue is number && data.powerRatingValue > 0 && data.powerRatingValue <= 500000 &&
+        data.powerRatingUnit in ['kw', 'hp', 'w'] &&
+        data.connectedKw is number && data.connectedKw > 0 && data.connectedKw <= 50000 &&
+        data.quantity is number && data.quantity >= 1 && data.quantity <= 500 &&
+        data.phase in ['3-phase', '1-phase'] &&
+        data.dailyRunHours is number && data.dailyRunHours >= 0 && data.dailyRunHours <= 24 &&
+        data.runningDaysPerMonth is number && data.runningDaysPerMonth >= 1 && data.runningDaysPerMonth <= 31 &&
+        data.loadFactorPct is number && data.loadFactorPct >= 5 && data.loadFactorPct <= 100 &&
+        data.status in ['active', 'standby', 'maintenance'] &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 240)) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidElectricityBill(data) {
+      return data.keys().hasAll([
+          'unitId', 'billingMonth', 'providerName', 'consumerNo', 'billNo',
+          'billDate', 'dueDate', 'unitsConsumedKwh', 'sanctionedLoadKw',
+          'recordedMaxDemandKw', 'powerFactor', 'energyChargesInr',
+          'fixedDemandChargesInr', 'fuelSurchargeInr', 'electricityDutyInr',
+          'pfPenaltyOrRebateInr', 'totalBillAmountInr', 'uploadedBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'unitId', 'billingMonth', 'providerName', 'consumerNo', 'billNo',
+          'billDate', 'dueDate', 'unitsConsumedKwh', 'sanctionedLoadKw',
+          'recordedMaxDemandKw', 'powerFactor', 'energyChargesInr',
+          'fixedDemandChargesInr', 'fuelSurchargeInr', 'electricityDutyInr',
+          'pfPenaltyOrRebateInr', 'totalBillAmountInr', 'billFileName',
+          'billFileType', 'billFileSizeKb', 'notes', 'uploadedBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.unitId) &&
+        data.billingMonth is string && data.billingMonth.size() <= 12 && data.billingMonth.matches('^\\d{4}-\\d{2}$') &&
+        data.providerName is string && data.providerName.size() >= 2 && data.providerName.size() <= 80 &&
+        data.consumerNo is string && data.consumerNo.size() >= 3 && data.consumerNo.size() <= 40 &&
+        data.billNo is string && data.billNo.size() <= 40 &&
+        data.billDate is string && data.billDate.size() <= 16 && data.billDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.dueDate is string && data.dueDate.size() <= 16 && data.dueDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.unitsConsumedKwh is number && data.unitsConsumedKwh > 0 && data.unitsConsumedKwh <= 10000000 &&
+        data.sanctionedLoadKw is number && data.sanctionedLoadKw > 0 && data.sanctionedLoadKw <= 50000 &&
+        data.recordedMaxDemandKw is number && data.recordedMaxDemandKw >= 0 && data.recordedMaxDemandKw <= 50000 &&
+        data.powerFactor is number && data.powerFactor >= 0.3 && data.powerFactor <= 1.0 &&
+        data.energyChargesInr is number && data.energyChargesInr >= 0 && data.energyChargesInr <= 100000000 &&
+        data.fixedDemandChargesInr is number && data.fixedDemandChargesInr >= 0 && data.fixedDemandChargesInr <= 100000000 &&
+        data.fuelSurchargeInr is number && data.fuelSurchargeInr >= 0 && data.fuelSurchargeInr <= 100000000 &&
+        data.electricityDutyInr is number && data.electricityDutyInr >= 0 && data.electricityDutyInr <= 100000000 &&
+        data.pfPenaltyOrRebateInr is number && data.pfPenaltyOrRebateInr >= -10000000 && data.pfPenaltyOrRebateInr <= 10000000 &&
+        data.totalBillAmountInr is number && data.totalBillAmountInr > 0 && data.totalBillAmountInr <= 200000000 &&
+        (!('billFileName' in data) || (data.billFileName is string && data.billFileName.size() <= 160)) &&
+        (!('billFileType' in data) || (data.billFileType is string && data.billFileType.size() <= 80)) &&
+        (!('billFileSizeKb' in data) || (data.billFileSizeKb is number && data.billFileSizeKb >= 0 && data.billFileSizeKb <= 50000)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 240)) &&
+        isValidId(data.uploadedBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFactoryLayout(data) {
+      return data.keys().hasAll([
+          'unitId', 'title', 'floorWidthFt', 'floorLengthFt', 'gridStepFt',
+          'items', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'unitId', 'title', 'floorWidthFt', 'floorLengthFt', 'gridStepFt',
+          'blueprintFileName', 'items', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.unitId) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.floorWidthFt is number && data.floorWidthFt >= 20 && data.floorWidthFt <= 1000 &&
+        data.floorLengthFt is number && data.floorLengthFt >= 20 && data.floorLengthFt <= 1000 &&
+        data.gridStepFt is number && data.gridStepFt >= 1 && data.gridStepFt <= 10 &&
+        (!('blueprintFileName' in data) || (data.blueprintFileName is string && data.blueprintFileName.size() <= 160)) &&
+        data.items is list && data.items.size() <= 80 &&
+        (data.items.size() == 0 || data.items[0] is map) &&
+        isValidId(data.updatedBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Private User Profiles (Strict PII Isolation)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // 2. Team RBAC Roles
+    match /teamRoles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isTeamMember());
+      allow list: if isTeamMember();
+      allow create: if isValidId(userId) && isAdmin() &&
+        isValidTeamRole(incoming()) &&
+        incoming().uid == userId &&
+        incoming().assignedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidTeamRole(incoming()) &&
+        isAdmin() &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'active', 'assignedBy', 'updatedAt']);
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // 2b. Neelam Textile Manufacturing Units (Admin-managed, readable by Team)
+    match /units/{unitId} {
+      allow get: if isValidId(unitId) && isTeamMember();
+      allow list: if isTeamMember();
+      allow create: if isValidId(unitId) && isAdmin() &&
+        isValidMillUnit(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(unitId) && isAdmin() &&
+        isValidMillUnit(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(unitId) && isAdmin();
+    }
+
+    // 3. Textile Parties (Onboarding & Veto Hide restricted to Admin)
+    match /parties/{partyId} {
+      allow get: if isValidId(partyId) && isTeamMember();
+      allow list: if isTeamMember();
+      allow create: if isValidId(partyId) && isAdmin() &&
+        isValidParty(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(partyId) && isValidParty(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isTeamMember() && incoming().diff(existing()).affectedKeys().hasOnly(['lastActivityMs', 'updatedAt'])) ||
+          (isApprover() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'gstin', 'city', 'openingStockPolyKg', 'openingStockCottonKg', 'creditDays', 'lastActivityMs', 'updatedAt']))
+        );
+      allow delete: if isValidId(partyId) && isAdmin();
+    }
+
+    // 3b. Managed Billed by Parties (Add & Delete by Accountant/Admin, readable by Team)
+    match /billedByParties/{billedByPartyId} {
+      allow get: if isValidId(billedByPartyId) && isTeamMember();
+      allow list: if isTeamMember();
+      allow create: if isValidId(billedByPartyId) &&
+        isAccountantOrAdmin() &&
+        isValidBilledByParty(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (!('isDefault' in incoming()) || incoming().isDefault == false || isAdmin());
+      allow update: if isValidId(billedByPartyId) &&
+        isValidBilledByParty(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isAccountantOrAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'gstin', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(billedByPartyId) &&
+        isAccountantOrAdmin() &&
+        (!('isDefault' in existing()) || existing().isDefault == false);
+    }
+
+    // 4. Yarn Inward & Outward Entries (Single-Approver Add & Delete Gate + Admin Veto)
+    match /entries/{entryId} {
+      allow get: if isValidId(entryId) && isTeamMember();
+      allow list: if isTeamMember();
+      allow create: if isValidId(entryId) &&
+        isValidYarnEntry(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (!('deleteApprovalStatus' in incoming()) || incoming().deleteApprovalStatus == 'none') &&
+        exists(/databases/$(database)/documents/parties/$(incoming().partyId)) && (
+          (
+            isTeamMember() &&
+            incoming().status == 'pending' &&
+            (!('isVetoEntry' in incoming()) || incoming().isVetoEntry == false)
+          ) ||
+          (
+            isAdmin() &&
+            incoming().status == 'approved' &&
+            ('isVetoEntry' in incoming()) &&
+            incoming().isVetoEntry == true &&
+            ('approvedBy' in incoming()) &&
+            incoming().approvedBy == request.auth.uid
+          )
+        );
+      allow update: if isValidId(entryId) && isValidYarnEntry(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().partyId == existing().partyId &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          // Action: Single-Approver Approval or Rejection of Pending Entry (with Duplicate Confirmation Gate)
+          (
+            isApprover() &&
+            existing().status == 'pending' &&
+            incoming().status in ['approved', 'rejected'] &&
+            incoming().approvedBy == request.auth.uid &&
+            (!('isDuplicate' in existing()) || existing().isDuplicate == false || incoming().status == 'rejected' || (('duplicateConfirmed' in incoming()) && incoming().duplicateConfirmed == true)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approvedBy', 'approvedByName', 'rejectionReason', 'duplicateConfirmed', 'updatedAt'])
+          ) ||
+          // Action: Team member requests entry deletion (routes to Approvals queue)
+          (
+            isTeamMember() &&
+            (!('deleteApprovalStatus' in existing()) || existing().deleteApprovalStatus != 'pending') &&
+            incoming().deleteApprovalStatus == 'pending' &&
+            incoming().deleteRequestedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'deleteApprovalStatus', 'deleteRequestedBy', 'deleteRequestedByName',
+              'deleteReason', 'deleteRejectionReason', 'updatedAt'
+            ])
+          ) ||
+          // Action: Approver rejects a pending entry deletion request
+          (
+            isApprover() &&
+            ('deleteApprovalStatus' in existing()) &&
+            existing().deleteApprovalStatus == 'pending' &&
+            incoming().deleteApprovalStatus == 'rejected' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'deleteApprovalStatus', 'deleteRejectionReason', 'updatedAt'
+            ])
+          ) ||
+          // Action: Creator editing their own still-pending entry
+          (
+            isTeamMember() &&
+            existing().createdBy == request.auth.uid &&
+            existing().status == 'pending' &&
+            incoming().status == 'pending' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'challanNo', 'lotNo', 'barcode', 'polyesterType', 'combinedComposition', 'polyDenier', 'polyPlies',
+              'polyDenier2', 'polyPlies2', 'polyWeight2Kg', 'cottonCount', 'cottonPlies',
+              'cottonCount2', 'cottonPlies2', 'cottonWeight2Kg', 'twistContractionPct',
+              'netWeightKg', 'polyWeightKg', 'cottonWeightKg', 'bagsCount', 'packageUnit',
+              'ratePerKg', 'notes', 'productName', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(entryId) && (
+        isAdmin() ||
+        (isApprover() && ('deleteApprovalStatus' in existing()) && existing().deleteApprovalStatus == 'pending')
+      );
+    }
+
+    // 5. Monthly Bills & Approver-Gated Payment Tracking
+    match /bills/{billId} {
+      allow get: if isValidId(billId) && isTeamMember();
+      allow list: if isTeamMember();
+      allow create: if isValidId(billId) &&
+        isValidMonthlyBill(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/parties/$(incoming().partyId)) && (
+          // Tier 1: Admin Veto Bill Create (can issue pending, partial, or directly Paid bill)
+          (
+            isAdmin() && (
+              (incoming().paymentStatus == 'pending' && incoming().paidAmountInr == 0) ||
+              (
+                incoming().paymentStatus in ['partial', 'paid'] &&
+                incoming().paidAmountInr > 0 &&
+                incoming().paymentApprovalStatus == 'approved' &&
+                incoming().paidApprovedBy == request.auth.uid
+              )
+            )
+          ) ||
+          // Tier 2: Standard Accountant/Admin Monthly Bill Create (must start unpaid/pending, not Veto)
+          (
+            isAccountantOrAdmin() &&
+            incoming().paymentStatus == 'pending' &&
+            incoming().paidAmountInr == 0 &&
+            (!('paymentApprovalStatus' in incoming()) || incoming().paymentApprovalStatus == 'none') &&
+            (!('isVetoBill' in incoming()) || incoming().isVetoBill == false)
+          )
+        );
+      allow update: if isValidId(billId) && isValidMonthlyBill(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().partyId == existing().partyId &&
+        incoming().billNo == existing().billNo &&
+        incoming().billingMonth == existing().billingMonth &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          // Action: Accountant/Admin requests Paid check approval (cannot self-mark as paid)
+          (
+            isAccountantOrAdmin() &&
+            existing().paymentStatus != 'paid' &&
+            incoming().paymentStatus == existing().paymentStatus &&
+            incoming().paidAmountInr == existing().paidAmountInr &&
+            incoming().paymentApprovalStatus == 'pending' &&
+            incoming().paidRequestedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'paymentApprovalStatus', 'paidRequestedAmountInr', 'paidRequestedBy',
+              'paidRequestedByName', 'paymentNote', 'paymentRejectionReason', 'updatedAt'
+            ])
+          ) ||
+          // Action: Approver/Admin approves or rejects a pending Paid check request
+          (
+            isApprover() &&
+            existing().paymentStatus != 'paid' &&
+            existing().paymentApprovalStatus == 'pending' &&
+            incoming().paymentApprovalStatus in ['approved', 'rejected'] &&
+            incoming().paidApprovedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'paidAmountInr', 'paymentStatus', 'paymentApprovalStatus',
+              'paidApprovedBy', 'paidApprovedByName', 'paymentRejectionReason', 'updatedAt'
+            ])
+          ) ||
+          // Action: Consolidate additional unbilled challans or update manual quality rates on unpaid bill (fixed 5% GST)
+          (
+            isAccountantOrAdmin() &&
+            existing().paymentStatus != 'paid' &&
+            incoming().paymentStatus == existing().paymentStatus &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'billedByPartyName', 'linkedDispatchIds', 'linkedChallanNos', 'lineItems',
+              'totalDispatchKg', 'subtotalInr', 'gstPct', 'totalAmountInr', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(billId) && isAdmin();
+    }
+
+    // 6. Mill Expenditures (Overhead Cost vs Fixed Cost, Approval-Gated Add & Delete + Admin Veto)
+    match /expenditures/{expenditureId} {
+      allow get: if isValidId(expenditureId) && isTeamMember();
+      allow list: if isTeamMember();
+      allow create: if isValidId(expenditureId) &&
+        isValidExpenditure(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (!('deleteApprovalStatus' in incoming()) || incoming().deleteApprovalStatus == 'none') && (
+          (
+            isAccountantOrAdmin() &&
+            incoming().status == 'pending' &&
+            (!('isVetoEntry' in incoming()) || incoming().isVetoEntry == false)
+          ) ||
+          (
+            isAdmin() &&
+            incoming().status == 'approved' &&
+            ('isVetoEntry' in incoming()) &&
+            incoming().isVetoEntry == true &&
+            ('approvedBy' in incoming()) &&
+            incoming().approvedBy == request.auth.uid
+          )
+        );
+      allow update: if isValidId(expenditureId) && isValidExpenditure(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          // Action: Approver approves or rejects a pending expenditure add
+          (
+            isApprover() &&
+            existing().status == 'pending' &&
+            incoming().status in ['approved', 'rejected'] &&
+            incoming().approvedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'approvedBy', 'approvedByName', 'rejectionReason', 'updatedAt'
+            ])
+          ) ||
+          // Action: Accountant/Admin requests expenditure deletion (routes to Approvals queue)
+          (
+            isAccountantOrAdmin() &&
+            (!('deleteApprovalStatus' in existing()) || existing().deleteApprovalStatus != 'pending') &&
+            incoming().deleteApprovalStatus == 'pending' &&
+            incoming().deleteRequestedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'deleteApprovalStatus', 'deleteRequestedBy', 'deleteRequestedByName',
+              'deleteReason', 'deleteRejectionReason', 'updatedAt'
+            ])
+          ) ||
+          // Action: Approver rejects a pending expenditure deletion request
+          (
+            isApprover() &&
+            ('deleteApprovalStatus' in existing()) &&
+            existing().deleteApprovalStatus == 'pending' &&
+            incoming().deleteApprovalStatus == 'rejected' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'deleteApprovalStatus', 'deleteRejectionReason', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(expenditureId) && (
+        isAdmin() ||
+        (isApprover() && ('deleteApprovalStatus' in existing()) && existing().deleteApprovalStatus == 'pending')
+      );
+    }
+
+    // 7. Textile Mill Machines & Party-wise Production Forecast Allocation
+    match /machines/{machineId} {
+      allow get: if isValidId(machineId) && isTeamMember();
+      allow list: if isTeamMember();
+      allow create: if isValidId(machineId) &&
+        isValidMachine(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (!('deleteApprovalStatus' in incoming()) || incoming().deleteApprovalStatus == 'none') && (
+          (
+            isTeamMember() &&
+            incoming().approvalStatus == 'pending' &&
+            (!('isVetoEntry' in incoming()) || incoming().isVetoEntry == false)
+          ) ||
+          (
+            isAdmin() &&
+            incoming().approvalStatus == 'approved' &&
+            ('isVetoEntry' in incoming()) &&
+            incoming().isVetoEntry == true &&
+            ('approvedBy' in incoming()) &&
+            incoming().approvedBy == request.auth.uid
+          )
+        );
+      allow update: if isValidId(machineId) && isValidMachine(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          // Action: Team member updates machine allocation, spindle setup, or run parameters on an approved machine
+          (
+            isTeamMember() &&
+            existing().approvalStatus == 'approved' &&
+            incoming().approvalStatus == 'approved' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'spindleCount', 'spindleConfirmed', 'kgPerSpindlePerDay', 'estimatedDailyKg',
+              'efficiencyPct', 'workingHoursPerDay', 'runStatus', 'tpi', 'allocations',
+              'assignedPartyId', 'assignedPartyName', 'assignedYarnSpec', 'notes', 'updatedAt'
+            ])
+          ) ||
+          // Action: Approver approves or rejects a pending machine addition
+          (
+            isApprover() &&
+            existing().approvalStatus == 'pending' &&
+            incoming().approvalStatus in ['approved', 'rejected'] &&
+            incoming().approvedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'approvalStatus', 'approvedBy', 'approvedByName', 'rejectionReason', 'updatedAt'
+            ])
+          ) ||
+          // Action: Team member requests machine deletion (routes to Approvals queue)
+          (
+            isTeamMember() &&
+            (!('deleteApprovalStatus' in existing()) || existing().deleteApprovalStatus != 'pending') &&
+            incoming().deleteApprovalStatus == 'pending' &&
+            incoming().deleteRequestedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'deleteApprovalStatus', 'deleteRequestedBy', 'deleteRequestedByName',
+              'deleteReason', 'deleteRejectionReason', 'updatedAt'
+            ])
+          ) ||
+          // Action: Approver rejects a pending machine deletion request
+          (
+            isApprover() &&
+            ('deleteApprovalStatus' in existing()) &&
+            existing().deleteApprovalStatus == 'pending' &&
+            incoming().deleteApprovalStatus == 'rejected' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'deleteApprovalStatus', 'deleteRejectionReason', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(machineId) && (
+        isAdmin() ||
+        (isApprover() && ('deleteApprovalStatus' in existing()) && existing().deleteApprovalStatus == 'pending')
+      );
+    }
+
+    // 8. Quality Inspection Records (After Inward, Before Dispatch & Return; Approval-Gated Add & Delete + Admin Veto)
+    match /qualityChecks/{qualityId} {
+      allow get: if isValidId(qualityId) && isTeamMember();
+      allow list: if isTeamMember();
+      allow create: if isValidId(qualityId) &&
+        isValidQualityCheck(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (!('deleteApprovalStatus' in incoming()) || incoming().deleteApprovalStatus == 'none') &&
+        exists(/databases/$(database)/documents/parties/$(incoming().partyId)) &&
+        exists(/databases/$(database)/documents/entries/$(incoming().entryId)) && (
+          (
+            isTeamMember() &&
+            incoming().approvalStatus == 'pending' &&
+            (!('isVetoEntry' in incoming()) || incoming().isVetoEntry == false)
+          ) ||
+          (
+            isAdmin() &&
+            incoming().approvalStatus == 'approved' &&
+            ('isVetoEntry' in incoming()) &&
+            incoming().isVetoEntry == true &&
+            ('approvedBy' in incoming()) &&
+            incoming().approvedBy == request.auth.uid
+          )
+        );
+      allow update: if isValidId(qualityId) && isValidQualityCheck(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().entryId == existing().entryId &&
+        incoming().partyId == existing().partyId &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          // Action: Approver approves or rejects a pending quality check
+          (
+            isApprover() &&
+            existing().approvalStatus == 'pending' &&
+            incoming().approvalStatus in ['approved', 'rejected'] &&
+            incoming().approvedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'approvalStatus', 'approvedBy', 'approvedByName', 'rejectionReason', 'updatedAt'
+            ])
+          ) ||
+          // Action: Team member requests quality check deletion (routes to Approvals queue)
+          (
+            isTeamMember() &&
+            (!('deleteApprovalStatus' in existing()) || existing().deleteApprovalStatus != 'pending') &&
+            incoming().deleteApprovalStatus == 'pending' &&
+            incoming().deleteRequestedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'deleteApprovalStatus', 'deleteRequestedBy', 'deleteRequestedByName',
+              'deleteReason', 'deleteRejectionReason', 'updatedAt'
+            ])
+          ) ||
+          // Action: Approver rejects a pending quality check deletion request
+          (
+            isApprover() &&
+            ('deleteApprovalStatus' in existing()) &&
+            existing().deleteApprovalStatus == 'pending' &&
+            incoming().deleteApprovalStatus == 'rejected' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'deleteApprovalStatus', 'deleteRejectionReason', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(qualityId) && (
+        isAdmin() ||
+        (isApprover() && ('deleteApprovalStatus' in existing()) && existing().deleteApprovalStatus == 'pending')
+      );
+    }
+
+    // 9. Mill Staff Directory & New Joined Staff Onboarding
+    match /staffMembers/{staffId} {
+      allow get: if isValidId(staffId) && isTeamMember();
+      allow list: if isTeamMember();
+      allow create: if isValidId(staffId) &&
+        (isAdmin() || isApprover()) &&
+        isValidStaffMember(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(staffId) &&
+        isValidStaffMember(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isApprover() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'empCode', 'fullName', 'phone', 'department', 'designation', 'shift',
+              'joiningDate', 'salaryType', 'baseSalaryInr', 'overtimeRatePerHrInr',
+              'status', 'aadhaarLast4', 'bankAccountLast4', 'notes', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(staffId) && isAdmin();
+    }
+
+    // 10. Daily Staff Attendance & Overtime Logs
+    match /attendanceRecords/{attendanceId} {
+      allow get: if isValidId(attendanceId) && isTeamMember();
+      allow list: if isTeamMember();
+      allow create: if isValidId(attendanceId) &&
+        isTeamMember() &&
+        isValidAttendanceRecord(incoming()) &&
+        incoming().markedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/staffMembers/$(incoming().staffId));
+      allow update: if isValidId(attendanceId) &&
+        isValidAttendanceRecord(incoming()) &&
+        incoming().staffId == existing().staffId &&
+        incoming().attendanceDate == existing().attendanceDate &&
+        incoming().attendanceMonth == existing().attendanceMonth &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isTeamMember() &&
+            incoming().markedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'unitId', 'staffName', 'empCode', 'department', 'shift', 'status',
+              'overtimeHours', 'remarks', 'markedBy', 'markedByName', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(attendanceId) && isAdmin();
+    }
+
+    // 11. Monthly Staff Salary Settlements & Advances
+    match /salaryPayments/{paymentId} {
+      allow get: if isValidId(paymentId) && (isAccountantOrAdmin() || isApprover());
+      allow list: if isAccountantOrAdmin() || isApprover();
+      allow create: if isValidId(paymentId) &&
+        isAccountantOrAdmin() &&
+        isValidSalaryPayment(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/staffMembers/$(incoming().staffId));
+      allow update: if isValidId(paymentId) &&
+        isValidSalaryPayment(incoming()) &&
+        incoming().staffId == existing().staffId &&
+        incoming().salaryMonth == existing().salaryMonth &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isAccountantOrAdmin() &&
+            incoming().updatedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'unitId', 'staffName', 'empCode', 'department', 'daysInMonth', 'presentDays',
+              'halfDays', 'paidLeaveDays', 'weekOffDays', 'absentDays', 'payableDays',
+              'overtimeHours', 'productionKg', 'productionRatePerKgInr', 'grossEarnedInr',
+              'overtimePayInr', 'bonusInr', 'advanceDeductionInr', 'otherDeductionInr',
+              'netPayableInr', 'paidAmountInr', 'paymentStatus', 'paymentMode', 'paidDate', 'notes',
+              'updatedBy', 'updatedByName', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(paymentId) && isAdmin();
+    }
+
+    // 12. Electric Load Appliances (Unit-level connected load register)
+    match /electricAppliances/{applianceId} {
+      allow get: if isValidId(applianceId) && isTeamMember();
+      allow list: if isTeamMember();
+      allow create: if isValidId(applianceId) &&
+        (isAdmin() || isApprover() || isAccountantOrAdmin()) &&
+        isValidElectricAppliance(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(applianceId) &&
+        isValidElectricAppliance(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            (isApprover() || isAccountantOrAdmin()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'unitId', 'name', 'category', 'powerRatingValue', 'powerRatingUnit',
+              'connectedKw', 'quantity', 'phase', 'dailyRunHours', 'runningDaysPerMonth',
+              'loadFactorPct', 'status', 'notes', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(applianceId) && (isAdmin() || isApprover() || isAccountantOrAdmin());
+    }
+
+    // 13. Electricity Bills (Unit-level uploaded utility bills & analysis)
+    match /electricityBills/{billId} {
+      allow get: if isValidId(billId) && isTeamMember();
+      allow list: if isTeamMember();
+      allow create: if isValidId(billId) &&
+        (isAccountantOrAdmin() || isApprover()) &&
+        isValidElectricityBill(incoming()) &&
+        incoming().uploadedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(billId) &&
+        isValidElectricityBill(incoming()) &&
+        incoming().uploadedBy == existing().uploadedBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            (isAccountantOrAdmin() || isApprover()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'unitId', 'billingMonth', 'providerName', 'consumerNo', 'billNo',
+              'billDate', 'dueDate', 'unitsConsumedKwh', 'sanctionedLoadKw',
+              'recordedMaxDemandKw', 'powerFactor', 'energyChargesInr',
+              'fixedDemandChargesInr', 'fuelSurchargeInr', 'electricityDutyInr',
+              'pfPenaltyOrRebateInr', 'totalBillAmountInr', 'billFileName',
+              'billFileType', 'billFileSizeKb', 'notes', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(billId) && (isAccountantOrAdmin() || isApprover());
+    }
+
+    // 14. Factory Layouts (Unit-level interactive floor plans)
+    match /factoryLayouts/{layoutId} {
+      allow get: if isValidId(layoutId) && isTeamMember();
+      allow list: if isTeamMember();
+      allow create: if isValidId(layoutId) &&
+        (isAdmin() || isApprover()) &&
+        isValidFactoryLayout(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(layoutId) &&
+        isValidFactoryLayout(incoming()) &&
+        incoming().unitId == existing().unitId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isApprover() &&
+            incoming().updatedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'floorWidthFt', 'floorLengthFt', 'gridStepFt',
+              'blueprintFileName', 'items', 'updatedBy', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(layoutId) && isAdmin();
+    }
+  }
+}

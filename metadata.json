@@ -1,0 +1,6 @@
+{
+  "name": "Sutradhar TexERP",
+  "description": "Textile yarn inventory, denier-to-count conversion, party reconciliation, multi-user approval workflow, barcode tracking, and GST billing.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

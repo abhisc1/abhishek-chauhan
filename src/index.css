@@ -1,0 +1,136 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", "Noto Sans Devanagari", system-ui, sans-serif;
+  --font-sans: "Public Sans", "Noto Sans Devanagari", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    overscroll-behavior-y: contain;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #F8FAFC;
+    color: #0F172A;
+    overscroll-behavior-y: contain;
+  }
+
+  button,
+  a,
+  select,
+  input {
+    touch-action: manipulation;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@page {
+  size: auto;
+  margin: 6mm;
+}
+
+@media print {
+  body {
+    background: #FFFFFF !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body.printing-party-recon > #root * {
+    visibility: hidden !important;
+  }
+
+  body.printing-party-recon #party-recon-print-sheet,
+  body.printing-party-recon #party-recon-print-sheet * {
+    visibility: visible !important;
+  }
+
+  body.printing-party-recon #party-recon-print-sheet {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+    background: #FFFFFF !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  body.printing-party-recon #party-recon-print-sheet table {
+    width: 100% !important;
+    table-layout: auto !important;
+  }
+
+  body.printing-factory-layout > #root * {
+    visibility: hidden !important;
+  }
+
+  body.printing-factory-layout #factory-layout-print-sheet,
+  body.printing-factory-layout #factory-layout-print-sheet * {
+    visibility: visible !important;
+  }
+
+  body.printing-factory-layout #factory-layout-print-sheet {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+    background: #FFFFFF !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}
+
+@media print and (orientation: landscape) {
+  body.printing-party-recon #party-recon-print-sheet {
+    font-size: 9.5px !important;
+  }
+
+  body.printing-party-recon #party-recon-print-sheet th,
+  body.printing-party-recon #party-recon-print-sheet td {
+    padding-top: 2px !important;
+    padding-bottom: 2px !important;
+  }
+}
+
+@media print and (orientation: portrait) {
+  body.printing-party-recon #party-recon-print-sheet {
+    font-size: 9px !important;
+  }
+
+  body.printing-party-recon #party-recon-print-sheet th,
+  body.printing-party-recon #party-recon-print-sheet td {
+    padding-left: 3px !important;
+    padding-right: 3px !important;
+  }
+}
+
+
